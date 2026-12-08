@@ -1,0 +1,84 @@
+# SAO 에이전트 매니페스트
+# 등록하려면 agents.yaml 로 복사한 뒤 사용합니다.
+# kind: openai_api | cli | mcp | mock | native
+agents:
+  # ---------------------------------------------------------------- 범용 LLM API
+  - id: gpt-mini
+    kind: openai_api
+    display: GPT-4o mini
+    base_url: https://api.openai.com/v1
+    model: gpt-4o-mini
+    api_key_env: OPENAI_API_KEY
+    capabilities: [chat, reasoning, tools, writing]
+    rpm: 500
+    tpm: 200000
+    cost_in_per_1k: 0.00015
+    cost_out_per_1k: 0.0006
+    policy: [rephrase, decompose, fallback, escalate]
+
+  - id: local-llama
+    kind: openai_api
+    display: Llama 3.1 (로컬)
+    base_url: http://localhost:11434/v1
+    model: llama3.1
+    api_key: ollama
+    self_hosted: true          # 사용자 소유 모델 -> permissive 정책 허용
+    capabilities: [chat, code, writing]
+    rpm: 120
+    policy: [permissive, rephrase, decompose, fallback, escalate]
+
+  # ---------------------------------------------------------------- 로컬 CLI 에이전트
+  - id: claude-cli
+    kind: cli
+    display: Claude Code (CLI)
+    command: claude
+    args: ["-p", "--output-format", "text"]
+    capabilities: [chat, code, tools, longctx]
+    rpm: 30
+    policy: [rephrase, fallback, escalate]
+
+  - id: codex-cli
+    kind: cli
+    display: Codex CLI
+    command: codex
+    args: ["exec", "-"]
+    capabilities: [chat, code]
+    rpm: 30
+    policy: [rephrase, fallback, escalate]
+
+  # ---------------------------------------------------------------- MCP 서버
+  - id: mcp-filesystem
+    kind: mcp
+    display: Filesystem MCP
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    capabilities: [chat, tools]
+    rpm: 60
+    policy: [rephrase, decompose, escalate]
+
+  # ---------------------------------------------------------------- 네이티브 프로토콜(스캐폴드)
+  - id: muse-native
+    kind: native
+    display: Muse · Meta (네이티브)
+    enabled: false
+    capabilities: [chat, vision, longctx]
+    policy: [rephrase, decompose, fallback, escalate]
+    options:
+      origin: https://muse.ai
+      noise_ws: wss://hatch.metaaivm.com/v1/noise
+      noise_pattern: Noise_XX_25519_AESGCM_SHA256
+
+  # ---------------------------------------------------------------- 오프라인 데모
+  - id: mock-researcher
+    kind: mock
+    display: Mock Researcher
+    capabilities: [chat, research]
+    rpm: 600
+    policy: [rephrase, decompose, fallback, escalate]
+
+  - id: mock-writer
+    kind: mock
+    display: Mock Writer
+    capabilities: [chat, writing]
+    rpm: 600
+    policy: [rephrase, decompose, fallback, escalate]
