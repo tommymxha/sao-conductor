@@ -45,7 +45,7 @@
 ├───────────────────────────────────────────────────────────────────────┤
 │ L0 Infra  계정 풀·쿼터 원장·토큰버킷(rpm/tpm)·프록시·시크릿·OTel         │
 └───────────────────────────────────────────────────────────────────────┘
-~~~
+```
 
 설계 문서: [`docs/SAO_설계서.md`](docs/SAO_설계서.md) (요구 5개 상세 설계 · 서버 부하 실측 · No-Drop 정책 · 로드맵)
 
@@ -79,9 +79,11 @@ docker compose logs -f sao
 
 기본 에이전트는 키가 필요 없는 mock 3종이라 **설치 직후 바로 동작**합니다.
 실서비스 연동은 `prototype/agents.yaml` 에 에이전트를 추가하고
+
 ```bash
 curl -X POST http://127.0.0.1:8848/api/agents/reload
 ```
+
 하면 서버 재시작 없이 반영됩니다.
 
 ## 실행 형태
@@ -92,10 +94,10 @@ curl -X POST http://127.0.0.1:8848/api/agents/reload
 | 같은 네트워크 다른 기기 | `--host 0.0.0.0` | http://<PC IP>:8848 |
 | Linux/macOS | `./run.sh` | http://127.0.0.1:8848 |
 | **Cloudflare Pages(대시보드)** | [`deploy/cloudflare-pages`](deploy/cloudflare-pages) | https://sao-conductor.pages.dev |
-| 백엔드(API) | PC / VPS / Fly / Railway 등 | https://<backend>/api |
+| 백엔드(API) | PC / VPS / Fly / Railway 등 | https://<backend> |
 
 > **Cloudflare Pages에는 "정적 대시보드"만 올라갑니다.** 백엔드(FastAPI + SQLite + 디스패처)는
-> Workers/Pages 런타임에서 실행할 수 없어 별도 호스팅에 둡니다(클라우드 Containers 는 유료 베타).
+> Workers/Pages 런타임에서 실행할 수 없어 별도 호스팅에 둡니다(Cloudflare Containers 는 유료 베타).
 > Pages ↔ 백엔드 연결은 `prototype/web/config.js` 의 `apiBase` 와 백엔드의 CORS 설정으로 처리합니다.
 
 ## 실측 성능 (2 vCPU 샌드박스)
@@ -137,13 +139,13 @@ prototype/
     dispatcher.py    틱 루프 (회수·승격·claim·spawn·차단기)
     context.py       워커 컨텍스트 조립 (부모 결과 + 코멘트 스레드)
     kanban_tools.py  kanban_* 도구 세트
-    server.py        FastAPI (REST + SSE + 정적 대시보드)
+    server.py        FastAPI (REST + SSE + 정적 대시보드 + CORS)
     cli.py           sao board list/show/move/comment
   web/               대시보드 (index.html · app.js · style.css · config.js)
   tests/             스모크 테스트 5종
   run.bat · run.sh · Dockerfile · docker-compose.yml
 docs/                설계서
-deploy/              Cloudflare Pages 배포 설정
+deploy/              Cloudflare Pages 배포 설정(+ GitHub Actions 워크플로)
 architecture.html    아키텍처 다이어그램
 ```
 
