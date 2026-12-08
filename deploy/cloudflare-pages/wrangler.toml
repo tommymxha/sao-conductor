@@ -1,0 +1,12 @@
+# Cloudflare Pages 배포 설정
+#
+# 사용법 (deploy/cloudflare-pages 에서):
+#   export CLOUDFLARE_API_TOKEN=...
+#   export CLOUDFLARE_ACCOUNT_ID=...
+#   npx wrangler pages deploy ../../prototype/web --project-name sao-conductor --branch=main
+#
+# 또는 이 파일이 있는 디렉터리에서:
+#   npx wrangler pages deploy
+name = "sao-conductor"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "../../prototype/web"
