@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+
+# 런타임 데이터
+sao_board.db
+sao_board.db-shm
+sao_board.db-wal
+data/
+*.log
+
+# 배포 산출물
+.wrangler/
+node_modules/
