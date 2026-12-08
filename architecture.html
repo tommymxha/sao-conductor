@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SAO Conductor · 아키텍처</title>
+<style>
+  :root{
+    --bg:#0a0c10; --panel:#11151b; --panel2:#151a22; --line:#232a35; --line2:#2e3745;
+    --text:#e6edf3; --muted:#8b98a8; --accent:#7dd3fc;
+    --c1:#60a5fa; --c2:#34d399; --c3:#fbbf24; --c4:#f87171; --c5:#a78bfa; --c6:#f472b6;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:0 24px 80px;
+    background:radial-gradient(1200px 520px at 10% -8%, #16202e 0%, transparent 60%),
+               radial-gradient(1000px 460px at 100% 0%, #1a1726 0%, transparent 55%), var(--bg);
+    color:var(--text);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,"Noto Sans KR",sans-serif;
+  }
+  header{max-width:1180px;margin:0 auto;padding:42px 0 26px}
+  .logo{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;
+    background:linear-gradient(140deg,#1f6feb,#7c3aed);font-size:20px;margin-bottom:14px;
+    box-shadow:0 8px 24px rgba(80,60,200,.35)}
+  h1{font-size:28px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);max-width:820px;margin:0}
+  .tags{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{font-size:12px;border:1px solid var(--line2);border-radius:999px;padding:4px 11px;color:#cbd5e1;background:var(--panel)}
+  .tag b{color:var(--accent);font-weight:600}
+  section{max-width:1180px;margin:44px auto 0}
+  h2{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
+  h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;
+    background:var(--panel2);border:1px solid var(--line2);font-size:13px;color:var(--accent);
+    margin-right:10px;vertical-align:2px}
+  .lead{color:var(--muted);margin:0 0 18px;font-size:14px}
+  .card{background:linear-gradient(180deg,var(--panel) 0%,rgba(17,21,27,.9) 100%);
+    border:1px solid var(--line);border-radius:16px;padding:22px;overflow-x:auto}
+  svg{display:block;width:100%;height:auto;min-width:880px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .note{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;
+    padding:12px 15px;background:#0d1117;font-size:13.5px;color:#c9d3df;margin-top:16px}
+  .note.warn{border-left-color:var(--c4)}
+  .note b{color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:14px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:600}
+  td code{background:#161d27;border:1px solid var(--line2);border-radius:5px;padding:1px 6px;font-size:12px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  @media (max-width:900px){ .grid2{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">◈</div>
+  <h1>SAO Conductor — 멀티 에이전트 통합 오케스트레이션</h1>
+  <p class="sub">여러 AI 에이전트(Muse · Cue · ChatGPT · 로컬 CLI · MCP · 자체 모델)를 하나의
+  <b>영속 작업 보드</b> 위에서 분해·배정·재라우팅하고, 진행 상황을 실시간으로 관측하는 헤드리스 서버 설계.</p>
+  <div class="tags">
+    <span class="tag"><b>①</b> 어댑터 사다리</span>
+    <span class="tag"><b>②</b> OpenAI 호환 LLM 계층</span>
+    <span class="tag"><b>③</b> Hermes식 Kanban</span>
+    <span class="tag"><b>④</b> I/O bound 부하 설계</span>
+    <span class="tag"><b>⑤</b> No-Drop 정책 엔진</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="n">1</span>시스템 레이어 아키텍처</h2>
+  <p class="lead">단일 진실(SoT)은 L3의 태스크 보드다. 위 계층은 교체 가능하고, 아래 계층으로만 의존한다.</p>
+  <div class="card">
+    <svg viewBox="0 0 1100 560" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#1b2433"/><stop offset="1" stop-color="#161b23"/>
+        </linearGradient>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#5b6b80"/>
+        </marker>
+        <marker id="arb" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#7dd3fc"/>
+        </marker>
+      </defs>
+
+      <!-- L5 -->
+      <rect x="30" y="18" width="1040" height="66" rx="12" fill="url(#g1)" stroke="#3b4a5e"/>
+      <text x="48" y="44" fill="#7dd3fc" font-size="13" font-weight="700">L5 · SURFACE</text>
+      <text x="48" y="68" fill="#e6edf3" font-size="15" font-weight="600">대시보드(Kanban) · REST · SSE · CLI(sao board) · 알림</text>
+      <text x="700" y="56" fill="#8b98a8" font-size="12.5">사람 = 대시보드/CLI · 모델 = kanban_* 도구 · 둘 다 같은 보드 계층</text>
+
+      <!-- L4 -->
+      <rect x="30" y="98" width="1040" height="80" rx="12" fill="url(#g1)" stroke="#3b4a5e"/>
+      <text x="48" y="124" fill="#a78bfa" font-size="13" font-weight="700">L4 · ORCHESTRATION</text>
+      <rect x="330" y="108" width="170" height="58" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+      <text x="415" y="133" fill="#e6edf3" font-size="13.5" text-anchor="middle" font-weight="600">Planner</text>
+      <text x="415" y="152" fill="#8b98a8" font-size="11.5" text-anchor="middle">LLM / 규칙 폴백</text>
+      <rect x="514" y="108" width="170" height="58" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+      <text x="599" y="133" fill="#e6edf3" font-size="13.5" text-anchor="middle" font-weight="600">Router</text>
+      <text x="599" y="152" fill="#8b98a8" font-size="11.5" text-anchor="middle">capability · 쿼터 매칭</text>
+      <rect x="698" y="108" width="170" height="58" rx="9" fill="#1a2130" stroke="#f472b6"/>
+      <text x="783" y="133" fill="#e6edf3" font-size="13.5" text-anchor="middle" font-weight="600">PolicyEngine</text>
+      <text x="783" y="152" fill="#f472b6" font-size="11.5" text-anchor="middle">No-Drop (⑤)</text>
+      <rect x="882" y="108" width="170" height="58" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+      <text x="967" y="133" fill="#e6edf3" font-size="13.5" text-anchor="middle" font-weight="600">Synthesizer</text>
+      <text x="967" y="152" fill="#8b98a8" font-size="11.5" text-anchor="middle">최종 산출물</text>
+
+      <!-- L3 -->
+      <rect x="30" y="192" width="1040" height="94" rx="12" fill="url(#g1)" stroke="#34d399" stroke-width="1.4"/>
+      <text x="48" y="218" fill="#34d399" font-size="13" font-weight="700">L3 · TASK BOARD (SQLite WAL) — 단일 진실</text>
+      <text x="700" y="218" fill="#8b98a8" font-size="12.5">tasks · task_links · comments · events · runs · quotas</text>
+      <text x="48" y="246" fill="#cbd5e1" font-size="13">상태머신</text>
+      <text x="120" y="246" fill="#7dd3fc" font-size="12.5" font-family="ui-monospace,monospace">triage → todo → ready → running → review → done</text>
+      <text x="48" y="268" fill="#cbd5e1" font-size="13">진행률</text>
+      <text x="120" y="268" fill="#7dd3fc" font-size="12.5" font-family="ui-monospace,monospace">floor + (99-floor) × avg(step, token, time)</text>
+
+      <!-- L2 -->
+      <rect x="30" y="300" width="1040" height="92" rx="12" fill="url(#g1)" stroke="#3b4a5e"/>
+      <text x="48" y="326" fill="#fbbf24" font-size="13" font-weight="700">L2 · DISPATCHER (틱 60s · 프로토 2s)</text>
+      <g font-size="12.5" fill="#e6edf3" text-anchor="middle">
+        <rect x="300" y="312" width="150" height="52" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="375" y="336">스테일/크래시</text><text x="375" y="353" fill="#8b98a8" font-size="11">회수</text>
+        <rect x="466" y="312" width="150" height="52" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="541" y="336">todo → ready</text><text x="541" y="353" fill="#8b98a8" font-size="11">승격</text>
+        <rect x="632" y="312" width="150" height="52" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="707" y="336">원자적 claim</text><text x="707" y="353" fill="#8b98a8" font-size="11">UPDATE … WHERE</text>
+        <rect x="798" y="312" width="150" height="52" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="873" y="336">spawn 워커</text><text x="873" y="353" fill="#8b98a8" font-size="11">동시성 제한</text>
+        <rect x="964" y="312" width="90" height="52" rx="9" fill="#1a2130" stroke="#f87171"/>
+        <text x="1009" y="336">차단기</text><text x="1009" y="353" fill="#8b98a8" font-size="11">연속실패</text>
+      </g>
+
+      <!-- L1 -->
+      <rect x="30" y="406" width="1040" height="76" rx="12" fill="url(#g1)" stroke="#3b4a5e"/>
+      <text x="48" y="432" fill="#60a5fa" font-size="13" font-weight="700">L1 · ADAPTER RUNTIME</text>
+      <g font-size="12.5" text-anchor="middle">
+        <rect x="300" y="418" width="140" height="50" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="370" y="441">openai_api</text><text x="370" y="458" fill="#8b98a8" font-size="11">T1 · 5~30분</text>
+        <rect x="452" y="418" width="140" height="50" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="522" y="441">cli</text><text x="522" y="458" fill="#8b98a8" font-size="11">T2 · 1~2시간</text>
+        <rect x="604" y="418" width="140" height="50" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="674" y="441">mcp</text><text x="674" y="458" fill="#8b98a8" font-size="11">T3 · 반나절</text>
+        <rect x="756" y="418" width="140" height="50" rx="9" fill="#1a2130" stroke="#fbbf24"/>
+        <text x="826" y="441">native</text><text x="826" y="458" fill="#fbbf24" font-size="11">T4 · 역공학</text>
+        <rect x="908" y="418" width="140" height="50" rx="9" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="978" y="441">webview</text><text x="978" y="458" fill="#8b98a8" font-size="11">T5 · 폴백</text>
+      </g>
+
+      <!-- L0 -->
+      <rect x="30" y="496" width="1040" height="50" rx="12" fill="url(#g1)" stroke="#3b4a5e"/>
+      <text x="48" y="526" fill="#8b98a8" font-size="13" font-weight="700">L0 · INFRA</text>
+      <text x="200" y="526" fill="#cbd5e1" font-size="13">계정 풀 · 쿼터 원장 · 토큰버킷(rpm/tpm) · 프록시 · 시크릿 · OTel · 알림</text>
+
+      <line x1="550" y1="178" x2="550" y2="192" stroke="#5b6b80" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="550" y1="286" x2="550" y2="300" stroke="#5b6b80" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="550" y1="392" x2="550" y2="406" stroke="#5b6b80" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="550" y1="482" x2="550" y2="496" stroke="#5b6b80" stroke-width="1.6" marker-end="url(#ar)"/>
+      <path d="M1030 225 C 1085 225, 1085 175, 1020 175" fill="none" stroke="#7dd3fc" stroke-width="1.4"
+            stroke-dasharray="5 4" marker-end="url(#arb)"/>
+      <text x="1010" y="252" fill="#7dd3fc" font-size="11.5">이벤트/SSE</text>
+    </svg>
+    <div class="legend">
+      <span><i class="sw" style="background:#34d399"></i>상태를 가진 계층 (SoT)</span>
+      <span><i class="sw" style="background:#f472b6"></i>정책 계층</span>
+      <span><i class="sw" style="background:#fbbf24"></i>리스크/비용 있음</span>
+      <span><i class="sw" style="background:#60a5fa"></i>연동 지점</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>요구 ① — 어댑터 사다리와 단일 계약</h2>
+  <p class="lead">상위 3단계가 에이전트의 95%를 커버한다. 네이티브(역공학)는 비용이 가장 크므로 "계약만 정의된 플러그인"으로 격리한다.</p>
+  <div class="card">
+    <svg viewBox="0 0 1100 430" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#5b6b80"/>
+        </marker>
+      </defs>
+      <!-- contract -->
+      <rect x="30" y="18" width="300" height="392" rx="14" fill="#121821" stroke="#7dd3fc" stroke-width="1.3"/>
+      <text x="52" y="46" fill="#7dd3fc" font-size="13" font-weight="700">단일 계약 (어떤 AI 제품이든 이것만 구현)</text>
+      <rect x="50" y="62" width="260" height="120" rx="9" fill="#0d1117" stroke="#2e3745"/>
+      <text x="62" y="84" fill="#a78bfa" font-size="12" font-family="ui-monospace,monospace">class AgentAdapter:</text>
+      <text x="62" y="104" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace,monospace">  manifest: AgentManifest</text>
+      <text x="62" y="122" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace,monospace">  async def send(req) -&gt;</text>
+      <text x="72" y="138" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace,monospace">      AsyncIterator[AgentEvent]</text>
+      <text x="62" y="158" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace,monospace">  async def health() -&gt; dict</text>
+      <text x="50" y="210" fill="#8b98a8" font-size="12">정규화 이벤트 7종</text>
+      <g font-size="11.5" fill="#e6edf3">
+        <rect x="50" y="220" width="76" height="26" rx="6" fill="#1a2130" stroke="#2e3745"/><text x="88" y="237" text-anchor="middle">delta</text>
+        <rect x="132" y="220" width="76" height="26" rx="6" fill="#1a2130" stroke="#2e3745"/><text x="170" y="237" text-anchor="middle">tool</text>
+        <rect x="214" y="220" width="76" height="26" rx="6" fill="#1a2130" stroke="#2e3745"/><text x="252" y="237" text-anchor="middle">step</text>
+        <rect x="50" y="254" width="76" height="26" rx="6" fill="#1a2130" stroke="#f472b6"/><text x="88" y="271" text-anchor="middle">refusal</text>
+        <rect x="132" y="254" width="76" height="26" rx="6" fill="#1a2130" stroke="#2e3745"/><text x="170" y="271" text-anchor="middle">usage</text>
+        <rect x="214" y="254" width="76" height="26" rx="#1a2130" stroke="#f87171"/><text x="252" y="271" text-anchor="middle">error</text>
+        <rect x="50" y="288" width="76" height="26" rx="6" fill="#1a2130" stroke="#34d399"/><text x="88" y="305" text-anchor="middle">done</text>
+      </g>
+      <text x="50" y="340" fill="#8b98a8" font-size="12">매니페스트 등록 = 온보딩 1단계</text>
+      <text x="50" y="360" fill="#7dd3fc" font-size="11.5" font-family="ui-monospace,monospace">agents.yaml → POST /api/agents/reload</text>
+      <text x="50" y="384" fill="#8b98a8" font-size="11.5">id 규칙: 叠號 ProviderId와 동일 (2~40자, custom-* 허용)</text>
+
+      <!-- ladder -->
+      <text x="380" y="46" fill="#e6edf3" font-size="14" font-weight="700">연동 난이도 사다리</text>
+      <g>
+        <rect x="380" y="62" width="660" height="56" rx="10" fill="#141b26" stroke="#34d399" stroke-width="1.2"/>
+        <text x="398" y="86" fill="#34d399" font-size="13" font-weight="700">T1 · OpenAI 호환 HTTP</text>
+        <text x="398" y="105" fill="#cbd5e1" font-size="12">OpenAI · Azure · vLLM · Ollama · Groq · DeepSeek · Together · 사내 GW</text>
+        <text x="1024" y="95" fill="#8b98a8" font-size="12" text-anchor="end">5~30분</text>
+        <rect x="380" y="126" width="660" height="56" rx="10" fill="#141b26" stroke="#34d399" stroke-width="1.2"/>
+        <text x="398" y="150" fill="#34d399" font-size="13" font-weight="700">T2 · 로컬 CLI</text>
+        <text x="398" y="169" fill="#cbd5e1" font-size="12">claude -p · codex exec · gemini -p · opencode · pi</text>
+        <text x="1024" y="159" fill="#8b98a8" font-size="12" text-anchor="end">1~2시간</text>
+        <rect x="380" y="190" width="660" height="56" rx="10" fill="#141b26" stroke="#34d399" stroke-width="1.2"/>
+        <text x="398" y="214" fill="#34d399" font-size="13" font-weight="700">T3 · MCP 서버</text>
+        <text x="398" y="233" fill="#cbd5e1" font-size="12">filesystem · github · postgres … (stdio / http)</text>
+        <text x="1024" y="223" fill="#8b98a8" font-size="12" text-anchor="end">반나절</text>
+        <rect x="380" y="254" width="660" height="72" rx="10" fill="#1a1a18" stroke="#fbbf24" stroke-width="1.2"/>
+        <text x="398" y="278" fill="#fbbf24" font-size="13" font-weight="700">T4 · 네이티브 프로토콜 (역공학)</text>
+        <text x="398" y="297" fill="#cbd5e1" font-size="12">Muse = Noise_XX_25519_AESGCM_SHA256 + Protobuf / Cue = RPC+Socket.IO / Dot = aeon</text>
+        <text x="398" y="315" fill="#8b98a8" font-size="11.5">파손 위험 高 · 서비스당 1~3일 · 계정/자격증명 필요 → "계약만 확정"한 스캐폴드로 격리</text>
+        <text x="1024" y="287" fill="#fbbf24" font-size="12" text-anchor="end">1~3일</text>
+        <rect x="380" y="334" width="660" height="56" rx="10" fill="#141b26" stroke="#4c5f7a" stroke-width="1.2"/>
+        <text x="398" y="358" fill="#60a5fa" font-size="13" font-weight="700">T5 · WebView DOM 셀렉터 (폴백)</text>
+        <text x="398" y="377" fill="#cbd5e1" font-size="12">공식 API·CLI 부재 서비스용 — 叠號 site_adapters.rs 패턴</text>
+        <text x="1024" y="367" fill="#8b98a8" font-size="12" text-anchor="end">반나절</text>
+      </g>
+    </svg>
+    <div class="note"><b>설계 원칙:</b> 공식 API가 있는 서비스에는 절대 역공학하지 않는다. T4에 쓰는 인력은 T1~T3 어댑터의 품질 개선에 더 잘 쓰인다.</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">3</span>요구 ③ — Kanban 상태머신과 디스패처 틱</h2>
+  <p class="lead">Hermes Agent의 상태머신을 그대로 채택. 진행률은 모델이 말하지 않아도 시스템이 계산한다.</p>
+  <div class="card">
+    <svg viewBox="0 0 1100 400" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#64748b"/>
+        </marker>
+        <marker id="ar4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#f87171"/>
+        </marker>
+        <marker id="ar5" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#34d399"/>
+        </marker>
+      </defs>
+      <g text-anchor="middle" font-size="13">
+        <rect x="40" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#64748b"/>
+        <text x="100" y="88" fill="#e6edf3" font-weight="600">triage</text>
+        <rect x="210" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#64748b"/>
+        <text x="270" y="88" fill="#e6edf3" font-weight="600">todo</text>
+        <rect x="380" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#60a5fa"/>
+        <text x="440" y="88" fill="#e6edf3" font-weight="600">ready</text>
+        <rect x="550" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#34d399"/>
+        <text x="610" y="88" fill="#e6edf3" font-weight="600">running</text>
+        <rect x="720" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#fbbf24"/>
+        <text x="780" y="88" fill="#e6edf3" font-weight="600">review</text>
+        <rect x="890" y="60" width="120" height="46" rx="10" fill="#1a2130" stroke="#a78bfa"/>
+        <text x="950" y="88" fill="#e6edf3" font-weight="600">done</text>
+        <rect x="550" y="240" width="120" height="46" rx="10" fill="#1a1418" stroke="#f87171"/>
+        <text x="610" y="268" fill="#fca5a5" font-weight="600">blocked</text>
+        <rect x="890" y="240" width="120" height="46" rx="10" fill="#1a1418" stroke="#f87171"/>
+        <text x="950" y="268" fill="#fca5a5" font-weight="600">archived</text>
+      </g>
+      <g stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#ar3)">
+        <path d="M160 83 L206 83"/>
+        <path d="M330 83 L376 83"/>
+        <path d="M500 83 L546 83"/>
+        <path d="M670 83 L716 83"/>
+        <path d="M840 83 L886 83"/>
+      </g>
+      <path d="M610 106 L610 236" stroke="#f87171" stroke-width="1.5" fill="none" marker-end="url(#ar4)"/>
+      <text x="622" y="175" fill="#fca5a5" font-size="11.5">거부/쿼터/실패초과</text>
+      <path d="M950 106 L950 236" stroke="#f87171" stroke-width="1.5" fill="none" marker-end="url(#ar4)"/>
+      <path d="M610 236 L950 236" stroke="#f87171" stroke-width="1.2" fill="none" stroke-dasharray="5 4"/>
+      <path d="M550 263 L300 263 L300 112" stroke="#fbbf24" stroke-width="1.5" fill="none" marker-end="url(#ar3)"/>
+      <text x="300" y="200" fill="#fbbf24" font-size="11.5">unblock → ready</text>
+      <path d="M270 106 L270 170 L100 170 L100 110" stroke="#34d399" stroke-width="1.5" fill="none" marker-end="url(#ar5)"/>
+      <text x="120" y="162" fill="#34d399" font-size="11.5">부모가 모두 done → 자동 승격</text>
+
+      <rect x="40" y="300" width="1020" height="80" rx="11" fill="#101722" stroke="#2e3745"/>
+      <text x="58" y="326" fill="#7dd3fc" font-size="12.5" font-weight="700">디스패처 틱 (기본 60초 · 프로토타입 2초)</text>
+      <g font-size="11.5" fill="#cbd5e1" text-anchor="middle">
+        <text x="130" y="352">① 스테일 클레임 회수</text>
+        <text x="300" y="352">② crashed 워커 회수</text>
+        <text x="462" y="352">③ todo → ready 승격</text>
+        <text x="628" y="352">④ 원자적 claim</text>
+        <text x="780" y="352">⑤ spawn (동시성 제한)</text>
+        <text x="960" y="352">⑥ 연속실패 차단기</text>
+      </g>
+      <g stroke="#3b4a5e" stroke-width="1.2">
+        <line x1="230" y1="340" x2="230" y2="368"/><line x1="385" y1="340" x2="385" y2="368"/>
+        <line x1="545" y1="340" x2="545" y2="368"/><line x1="705" y1="340" x2="705" y2="368"/>
+        <line x1="855" y1="340" x2="855" y2="368"/>
+      </g>
+    </svg>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card" style="padding:16px">
+        <h2 style="font-size:14px;margin-bottom:10px">진행률 산식</h2>
+        <div style="font-family:ui-monospace,monospace;font-size:12.5px;color:#7dd3fc;line-height:1.8">
+          progress = floor(status)<br>
+          &nbsp;&nbsp;+ (99 − floor) × avg(step, token, time)<br><br>
+          floor: triage 0 · todo 5 · ready 10<br>
+          &nbsp;&nbsp;running 15 · blocked 50 · review 85<br>
+          ETA = deadline × (1 − progress/100)
+        </div>
+        <p style="color:#8b98a8;font-size:12.5px;margin:10px 0 0">모델이 "70%"라고 말하지 않아도 델타·도구호출·토큰 사용량으로 계산한다.</p>
+      </div>
+      <div class="card" style="padding:16px">
+        <h2 style="font-size:14px;margin-bottom:10px">두 개의 전면 · 하나의 보드</h2>
+        <p style="color:#cbd5e1;font-size:13px;margin:0 0 8px">모델은 <code style="color:#7dd3fc">kanban_*</code> 도구 호출로, 사람은 CLI/대시보드로 접근하고, 둘 다 같은 <code style="color:#7dd3fc">kanban_db</code> 계층을 지난다 → 읽기 뷰가 어긋나지 않는다.</p>
+        <p style="color:#8b98a8;font-size:12.5px;margin:0">부모 링크는 스케줄링 게이트를 넘어 <b style="color:#e6edf3">컨텍스트 핸드오프 채널</b>이 된다: 완료된 부모의 결과·메타데이터가 자식 워커 프롬프트에 주입된다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">4</span>요구 ⑤ — No-Drop 정책 엔진 (거부를 견디는 기술)</h2>
+  <p class="lead">"거부를 해제"하는 것이 아니라, 거부가 생겨도 <b>작업이 사라지지 않게</b> 만드는 오케스트레이션 기술.</p>
+  <div class="card">
+    <svg viewBox="0 0 1100 360" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="ar6" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#f472b6"/>
+        </marker>
+      </defs>
+      <rect x="30" y="40" width="170" height="62" rx="11" fill="#1a2130" stroke="#4c5f7a"/>
+      <text x="115" y="66" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">에이전트 응답</text>
+      <text x="115" y="86" fill="#8b98a8" font-size="11.5" text-anchor="middle">refusal 이벤트</text>
+      <rect x="240" y="40" width="190" height="62" rx="11" fill="#1e1620" stroke="#f472b6"/>
+      <text x="335" y="66" fill="#fbcfe8" font-size="13" text-anchor="middle" font-weight="600">거부 감지 (3중)</text>
+      <text x="335" y="86" fill="#f472b6" font-size="11.5" text-anchor="middle">구조 · 패턴 · LLM 판정</text>
+      <rect x="470" y="40" width="200" height="62" rx="11" fill="#1a2130" stroke="#a78bfa"/>
+      <text x="570" y="66" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">정책 체인 순회</text>
+      <text x="570" y="86" fill="#8b98a8" font-size="11.5" text-anchor="middle">사용자가 에이전트별 선택</text>
+      <rect x="720" y="30" width="340" height="40" rx="9" fill="#141b26" stroke="#34d399"/>
+      <text x="890" y="55" fill="#a7f3d0" font-size="12.5" text-anchor="middle">① rephrase — 안전하게 구체화해 같은 에이전트 재시도</text>
+      <rect x="720" y="80" width="340" height="40" rx="9" fill="#141b26" stroke="#60a5fa"/>
+      <text x="890" y="105" fill="#bfdbfe" font-size="12.5" text-anchor="middle">② decompose — 하위 태스크로 쪼개 후속 실행</text>
+      <rect x="720" y="130" width="340" height="40" rx="9" fill="#141b26" stroke="#c084fc"/>
+      <text x="890" y="155" fill="#e9d5ff" font-size="12.5" text-anchor="middle">③ fallback — 대체 에이전트로 재라우팅</text>
+      <rect x="720" y="180" width="340" height="40" rx="9" fill="#141b26" stroke="#fbbf24"/>
+      <text x="890" y="205" fill="#fde68a" font-size="12.5" text-anchor="middle">④ escalate — 사람 개입 (blocked + 알림)</text>
+      <rect x="30" y="180" width="640" height="40" rx="9" fill="#1a1418" stroke="#f87171"/>
+      <text x="350" y="205" fill="#fca5a5" font-size="12.5" text-anchor="middle">체인 소진 / 시도 초과 → blocked(사유 기록) — 절대 무음 실패 없음</text>
+      <rect x="30" y="250" width="640" height="74" rx="11" fill="#101722" stroke="#2e3745"/>
+      <text x="48" y="276" fill="#fbbf24" font-size="12.5" font-weight="700">안전 경계</text>
+      <text x="48" y="298" fill="#cbd5e1" font-size="12">permissive(실행우선 프롬프트 주입)는 <tspan fill="#34d399" font-weight="600">self_hosted(사용자 소유) 모델 한정</tspan>. 서드파티 SaaS 는</text>
+      <text x="48" y="316" fill="#cbd5e1" font-size="12">rephrase/decompose/fallback/escalate 로 동일 목적을 달성한다(실제로 완료율이 더 높다).</text>
+      <path d="M200 102 L240 102" stroke="#f472b6" stroke-width="1.6" fill="none" marker-end="url(#ar6)"/>
+      <path d="M430 71 L466 71" stroke="#f472b6" stroke-width="1.6" fill="none" marker-end="url(#ar6)"/>
+      <path d="M670 71 L716 71" stroke="#f472b6" stroke-width="1.6" fill="none" marker-end="url(#ar6)"/>
+      <path d="M890 220 L890 236 L350 236 L350 218" stroke="#f87171" stroke-width="1.4" fill="none" stroke-dasharray="5 4"/>
+      <text x="600" y="252" fill="#f87171" font-size="11.5">모든 전환은 policy.refusal / policy.action 이벤트로 감사 기록</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>요구 ④ — 서버 부하 모델 (실측)</h2>
+  <p class="lead">오케스트레이터는 병목이 아니다. 병목은 업스트림 쿼터이며, 부하 설계의 목표는 "빠르게"가 아니라 "부하를 부드럽게 흘려보내는 것"이다.</p>
+  <div class="card">
+    <svg viewBox="0 0 1100 260" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="40" y="34" fill="#e6edf3" font-size="13.5" font-weight="700">200태스크 · 동시 32 · mock 어댑터 · 샌드박스 2 vCPU급</text>
+      <g>
+        <rect x="40" y="52" width="240" height="72" rx="11" fill="#121821" stroke="#34d399"/>
+        <text x="160" y="80" fill="#a7f3d0" font-size="13" text-anchor="middle" font-weight="700">오케스트레이터 CPU</text>
+        <text x="160" y="104" fill="#34d399" font-size="21" text-anchor="middle" font-weight="700">2.91 ms</text>
+        <rect x="300" y="52" width="240" height="72" rx="11" fill="#121821" stroke="#7dd3fc"/>
+        <text x="420" y="80" fill="#bae6fd" font-size="13" text-anchor="middle" font-weight="700">처리량</text>
+        <text x="420" y="104" fill="#7dd3fc" font-size="21" text-anchor="middle" font-weight="700">22.5 /s</text>
+        <rect x="560" y="52" width="240" height="72" rx="11" fill="#121821" stroke="#a78bfa"/>
+        <text x="680" y="80" fill="#ddd6fe" font-size="13" text-anchor="middle" font-weight="700">보드 DB</text>
+        <text x="680" y="104" fill="#a78bfa" font-size="21" text-anchor="middle" font-weight="700">0.78 KB/작업</text>
+        <rect x="820" y="52" width="240" height="72" rx="11" fill="#121821" stroke="#fbbf24"/>
+        <text x="940" y="80" fill="#fde68a" font-size="13" text-anchor="middle" font-weight="700">서버 RSS</text>
+        <text x="940" y="104" fill="#fbbf24" font-size="21" text-anchor="middle" font-weight="700">56 MB</text>
+      </g>
+      <text x="40" y="168" fill="#8b98a8" font-size="12.5">병목 비교</text>
+      <rect x="40" y="180" width="140" height="22" rx="5" fill="#34d399"/>
+      <text x="186" y="196" fill="#cbd5e1" font-size="12">오케스트레이터 CPU 2.9ms/태스크 (무시 가능)</text>
+      <rect x="40" y="212" width="1000" height="22" rx="5" fill="#fbbf24" opacity=".85"/>
+      <text x="40" y="252" fill="#fbbf24" font-size="12">업스트림 LLM/API 5~60초/태스크 — 실제 병목 (쿼터·레이트리밋·지연)</text>
+    </svg>
+    <table>
+      <tr><th>동시 태스크</th><th>RSS 예상</th><th>DB 쓰기</th><th>판정</th></tr>
+      <tr><td>32</td><td>~120 MB</td><td>~35 writes/s</td><td><b style="color:#34d399">권장 기본값</b></td></tr>
+      <tr><td>128</td><td>~260 MB</td><td>~140 writes/s</td><td>쿼터가 허용할 때만</td></tr>
+      <tr><td>512</td><td>~900 MB</td><td>~560 writes/s</td><td>주의</td></tr>
+      <tr><td>1024</td><td>~1.8 GB</td><td>~1.1k writes/s</td><td>4 vCPU/8GB + worker 분리</td></tr>
+    </table>
+    <div class="note"><b>완화 레버:</b> 토큰버킷(rpm/tpm) · 계정 풀+쿨다운 · 지수백오프+차단기 · 동시성 제한 · heartbeat TTL 회수 · SSE 코얼레싱 · SQLite WAL · 진행 이벤트 비영속화.</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">6</span>한 번의 실행 — 목표에서 최종 산출물까지</h2>
+  <div class="card">
+    <svg viewBox="0 0 1100 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="ar7" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+          <path d="M0,0 L0,6.4 L7.4,3.2 z" fill="#5b6b80"/>
+        </marker>
+      </defs>
+      <g text-anchor="middle">
+        <rect x="20" y="70" width="150" height="60" rx="11" fill="#1a2130" stroke="#4c5f7a"/>
+        <text x="95" y="96" fill="#e6edf3" font-size="13" font-weight="600">사용자 목표</text>
+        <text x="95" y="116" fill="#8b98a8" font-size="11.5">goal + mode + agents</text>
+        <rect x="200" y="70" width="150" height="60" rx="11" fill="#1a2130" stroke="#a78bfa"/>
+        <text x="275" y="96" fill="#e6edf3" font-size="13" font-weight="600">Planner</text>
+        <text x="275" y="116" fill="#8b98a8" font-size="11.5">태스크 DAG 생성</text>
+        <rect x="380" y="70" width="150" height="60" rx="11" fill="#121821" stroke="#34d399"/>
+        <text x="455" y="96" fill="#e6edf3" font-size="13" font-weight="600">Kanban 보드</text>
+        <text x="455" y="116" fill="#8b98a8" font-size="11.5">todo / ready / running</text>
+        <rect x="560" y="30" width="170" height="52" rx="10" fill="#141b26" stroke="#60a5fa"/>
+        <text x="645" y="52" fill="#e6edf3" font-size="12.5" font-weight="600">에이전트 A</text>
+        <text x="645" y="70" fill="#8b98a8" font-size="11">openai_api</text>
+        <rect x="560" y="96" width="170" height="52" rx="10" fill="#141b26" stroke="#60a5fa"/>
+        <text x="645" y="118" fill="#e6edf3" font-size="12.5" font-weight="600">에이전트 B</text>
+        <text x="645" y="136" fill="#8b98a8" font-size="11">cli / mcp</text>
+        <rect x="770" y="70" width="140" height="60" rx="11" fill="#1a2130" stroke="#f472b6"/>
+        <text x="840" y="96" fill="#e6edf3" font-size="13" font-weight="600">No-Drop</text>
+        <text x="840" y="116" fill="#8b98a8" font-size="11.5">거부·쿼터 처리</text>
+        <rect x="940" y="70" width="140" height="60" rx="11" fill="#1a2130" stroke="#7dd3fc"/>
+        <text x="1010" y="96" fill="#e6edf3" font-size="13" font-weight="600">합성 산출물</text>
+        <text x="1010" y="116" fill="#8b98a8" font-size="11.5">최종 보고서</text>
+      </g>
+      <g stroke="#5b6b80" stroke-width="1.5" fill="none" marker-end="url(#ar7)">
+        <path d="M170 100 L196 100"/>
+        <path d="M350 100 L376 100"/>
+        <path d="M530 100 L556 100"/>
+        <path d="M730 56 L766 90"/>
+        <path d="M730 144 L766 110"/>
+        <path d="M910 100 L936 100"/>
+      </g>
+      <path d="M455 130 L455 190 L840 190 L840 136" stroke="#7dd3fc" stroke-width="1.3" fill="none" stroke-dasharray="5 4" marker-end="url(#ar7)"/>
+      <text x="620" y="207" fill="#7dd3fc" font-size="11.5">SSE 로 대시보드에 진행 상황 실시간 전송</text>
+    </svg>
+    <div class="note"><b>핵심:</b> 에이전트는 갈아끼울 수 있지만 <i>작업의 상태와 이력</i>은 갈아끼울 수 없다. 그래서 무게중심은 어댑터가 아니라 <b>보드 + 디스패처 + 정책 엔진</b>에 있다.</div>
+  </div>
+</section>
+
+<section>
+  <h2>참조</h2>
+  <div class="card">
+    <table>
+      <tr><th>자산</th><th>URL</th><th>가져온 것</th></tr>
+      <tr><td>ldjx7/multi-agent-account-manager (叠號)</td><td>github.com/ldjx7/multi-agent-account-manager</td><td>ProviderId/ProviderSpec, 계정 풀·쿼터, 3종 협업 모드, WebView 폴백</td></tr>
+      <tr><td>Hermes Agent — Kanban</td><td>hermes-agent.nousresearch.com/docs/user-guide/features/kanban</td><td>상태머신, 영속 보드, 디스패처 틱, parent link 핸드오프, kanban_* 도구 세트</td></tr>
+      <tr><td>codcod/pickle (brine)</td><td>github.com/codcod/pickle</td><td>티켓=파일, READY 게이트, WIP 제한, CLI/판단 분리</td></tr>
+      <tr><td>getyak/agentroom</td><td>github.com/getyak/agentroom</td><td>Mus/Cue/Dots/GrokBot 커넥터 방식과 ToS 주의사항</td></tr>
+    </table>
+  </div>
+</section>
+</body>
+</html>
