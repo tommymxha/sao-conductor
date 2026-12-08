@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SAO · SuperAgent Orchestrator</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">◈</span>
+    <div>
+      <h1>SAO Conductor</h1>
+      <p>SuperAgent Orchestrator · 멀티 에이전트 통합 오케스트레이션</p>
+    </div>
+  </div>
+  <div class="topstats">
+    <div class="stat"><span id="stat-agents">0</span><label>에이전트</label></div>
+    <div class="stat"><span id="stat-running">0</span><label>실행 중</label></div>
+    <div class="stat"><span id="stat-done">0</span><label>완료</label></div>
+    <div class="stat"><span id="stat-progress">0%</span><label>평균 진행률</label></div>
+    <div class="conn" id="conn"><i></i><span>연결 중</span></div>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ─────────────── 좌측: 실행 제어 + 에이전트 ─────────────── -->
+  <aside class="rail">
+    <section class="card">
+      <h2>새 실행</h2>
+      <textarea id="goal" rows="3" placeholder="예: 신규 기능의 요구사항을 정리하고 구현 계획을 세워줘"></textarea>
+      <label class="field">
+        <span>오케스트레이션 모드</span>
+        <select id="mode">
+          <option value="pipeline">pipeline — 조사 → 분석 → 작성 (직렬)</option>
+          <option value="fanout">fanout — 전체 병렬</option>
+          <option value="voting">voting — 병렬 후보 + 집계</option>
+          <option value="review">review — 구현 → 리뷰 → 보정</option>
+          <option value="a2a">a2a — 에이전트 릴레이</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>거부 정책 (사용자 선택)</span>
+        <select id="policy">
+          <option value="">기본값 (에이전트별 설정)</option>
+          <option value="rephrase">rephrase — 재서술 후 재시도</option>
+          <option value="decompose">decompose — 하위 작업으로 분해</option>
+          <option value="fallback">fallback — 대체 에이전트로 라우팅</option>
+          <option value="escalate">escalate — 사람에게 에스컬레이션</option>
+          <option value="strict">strict — 거부 그대로 중단</option>
+          <option value="permissive">permissive — 실행우선(자체 소유 모델)</option>
+        </select>
+      </label>
+      <fieldset class="field">
+        <span>참여 에이전트 (비우면 전체)</span>
+        <div id="agent-picker" class="picker"></div>
+      </fieldset>
+      <button id="run-btn" class="primary">실행 시작</button>
+      <div id="run-msg" class="runmsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>에이전트 레지스트리</h2>
+      <div id="agent-list" class="agentlist"></div>
+      <details class="addagent">
+        <summary>에이전트 추가</summary>
+        <div class="mini-form">
+          <input id="a-id" placeholder="id (소문자, 숫자, -, _)" />
+          <select id="a-kind">
+            <option value="openai_api">openai_api</option>
+            <option value="cli">cli</option>
+            <option value="mcp">mcp</option>
+            <option value="mock">mock</option>
+          </select>
+          <input id="a-display" placeholder="표시 이름" />
+          <input id="a-base" placeholder="base_url (openai_api)" />
+          <input id="a-model" placeholder="model" />
+          <input id="a-keyenv" placeholder="API 키 환경변수명" />
+          <input id="a-command" placeholder="command (cli/mcp)" />
+          <input id="a-caps" placeholder="capabilities (쉼표)" value="chat" />
+          <label class="check"><input type="checkbox" id="a-self" /> 자체 운영(self_hosted)</label>
+          <button id="a-add">등록</button>
+        </div>
+      </details>
+    </section>
+  </aside>
+
+  <!-- ─────────────── 중앙: Kanban 보드 ─────────────── -->
+  <section class="boardwrap">
+    <div class="boardhead">
+      <h2>Kanban 보드 <small id="board-count"></small></h2>
+      <div class="legend">
+        <span><i class="dot todo"></i>todo</span>
+        <span><i class="dot ready"></i>ready</span>
+        <span><i class="dot running"></i>running</span>
+        <span><i class="dot review"></i>review</span>
+        <span><i class="dot blocked"></i>blocked</span>
+        <span><i class="dot done"></i>done</span>
+      </div>
+    </div>
+    <div id="board" class="board"></div>
+  </section>
+
+  <!-- ─────────────── 우측: 카드 상세 + 이벤트 ─────────────── -->
+  <aside class="detail">
+    <section class="card grow">
+      <h2>카드 상세</h2>
+      <div id="task-detail" class="detail-body">
+        <p class="muted">보드의 카드를 클릭하면 진행 상황, 코멘트, 이벤트 로그를 볼 수 있습니다.</p>
+      </div>
+    </section>
+    <section class="card">
+      <h2>이벤트 스트림</h2>
+      <ul id="events" class="events"></ul>
+    </section>
+  </aside>
+</main>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
