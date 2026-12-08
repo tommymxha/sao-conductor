@@ -1,0 +1,9 @@
+/* Cloudflare Pages 배포용 설정 템플릿
+ *
+ * 1) 이 파일을 prototype/web/config.js 로 복사
+ * 2) apiBase 를 백엔드( FastAPI )의 공개 주소로 수정
+ * 3) 백엔드에서 CORS 허용:  SAO_CORS_ORIGINS=https://sao-conductor.pages.dev
+ *
+ * Pages 는 정적 파일만 서빙하므로 이 값이 없으면 API 호출이 Pages 로 향해 404 가 됩니다.
+ */
+window.SAO_CONFIG = { apiBase: "https://sao-backend.example.com" };
