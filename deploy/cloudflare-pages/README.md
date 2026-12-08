@@ -4,45 +4,53 @@ Cloudflare Pages 에는 **정적 대시보드만** 올라갑니다. 백엔드(Fa
 Workers/Pages 런타임에서 실행할 수 없으므로 별도 호스팅(PC · VPS · Fly · Railway 등)에 둡니다.
 
 ```text
-브라우저 ──▶ Cloudflare Pages (정적 대시보드)  ──apiBase 설정──▶  백엔드 API (FastAPI)
-                 ↑ GitHub Actions 이 main 푸시 시 자동 배포                        │
-                                                                              └▶ Kanban 보드(SQLite)
+브라우저 ──▶ Cloudflare Pages (정적 대시보드) ──apiBase 설정──▶ 백엔드 API (FastAPI)
+                 ▲                                          │
+                 └ GitHub Actions 가 main 푸시 시 자동 배포   └▶ Kanban 보드(SQLite)
 ```
+
+---
+
+## 준비물
+
+| 항목 | 값 |
+|---|---|
+| Cloudflare API 토큰 | 대시보드 → My Profile → API Tokens → Create Template → **Cloudflare Pages — Edit** |
+| Cloudflare Account ID | 대시보드 우측 하단 "Account ID" |
+| Pages 프로젝트 이름 | `sao-conductor` (첫 배포 시 자동 생성) |
+
+> 발급한 토큰은 **다시 볼 수 없습니다.** 아래 방법 A 또는 B 중 하나를 고르세요.
 
 ---
 
 ## 방법 A — GitHub Actions 자동 배포 (권장)
 
-추가한 워크플로 [`.github/workflows/deploy-pages.yml`](../../.github/workflows/deploy-pages.yml) 가
-main 브랜치 푸시마다 대시보드를 자동 배포합니다.
+저장소에 [`deploy-pages.yml`](deploy-pages.yml) 워크플로가 준비되어 있습니다.
+이 저장소를 만든 GitHub App 토큰에는 `.github/workflows` 쓰기 권한이 없어
+(403 Resource not accessible by integration) 자동 등록이 불가능했습니다.
+따라서 **1회만 수동 등록**하면 이후 main 푸시마다 자동 배포됩니다.
 
-### 1) GitHub 저장소 Secret 등록
+### A-1. 워크플로 등록 (1회)
 
-저장소 → **Settings → Secrets and variables → Actions → New repository secret** 에 3개 등록:
+GitHub 저장소 → **Add file → New file** →
+경로에 `.github/workflows/deploy-pages.yml` 입력 →
+본문은 [`deploy-pages.yml`](deploy-pages.yml) 파일 전체 복사 →
+**Commit changes** (directly to `main`)
 
-| Secret 이름 | 값 | 설명 |
-|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API 토큰 | Pages Edit 권한 |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID | 대시보드 우측 하단에서 확인 |
-| `SAO_API_BASE` | 백엔드 공개 주소 | 예: `https://sao.example.com` (비우면 동일 출처) |
+### A-2. 저장소 Secret 3개 등록
 
-### 2) Cloudflare API 토큰 발급
+**Settings → Secrets and variables → Actions → New repository secret**
 
-1. Cloudflare 대시보드 → **My Profile → API Tokens → Create Token**
-2. 템플릿: **Cloudflare Pages — Edit** (또는 Custom Token → Account / Pages Edit)
-3. Resources: 대상 Account 선택
-4. 발급 토큰을 복사해 위 Secret 에 등록 (다시 볼 수 없습니다)
+| Secret 이름 | 값 |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | 발급한 API 토큰 |
+| `CLOUDFLARE_ACCOUNT_ID` | Account ID |
+| `SAO_API_BASE` | 백엔드 공개 주소 (예: `https://sao.example.com`, 비우면 동일 출처) |
 
-### 3) Pages 프로젝트 생성
+### A-3. 실행
 
-Cloudflare 대시보드 → **Workers & Pages → Create → Pages → Upload assets** 로 프로젝트를 만들거나,
-첫 워크플로 실행 시 wrangler 가 자동 생성합니다. 프로젝트 이름은 `sao-conductor` 로 맞추세요.
-
-### 4) 워크플로 실행 확인
-
-Actions 탭에서 "Deploy dashboard to Cloudflare Pages" 실행 → Pages 배포 주소 확인.
-배포 후 `https://sao-conductor.pages.dev` 에서 대시보드가 열리고, GitHub Secret `SAO_API_BASE`
-로 설정한 백엔드에 요청이 전달됩니다.
+Actions 탭 → "Deploy dashboard to Cloudflare Pages" → **Run workflow**
+({main} 푸시 시 자동 실행도 됩니다)
 
 ---
 
@@ -94,7 +102,8 @@ curl http://<backend>/api/health     # {"status":"ok",...}
 | 항목 | 내용 |
 |---|---|
 | SSE | 백엔드가 nginx/Caddy 뒤라면 `proxy_buffering off;` 필요. 없으면 진행률이 갱신되지 않습니다. |
-| CORS | 백엔드에 `SAO_CORS_ORIGINS=https://sao-conductor.pages.dev` 설정 (현재 프로토타입에 CORS 미들웨어 포함) |
+| CORS | 백엔드에 `SAO_CORS_ORIGINS=https://sao-conductor.pages.dev` 설정 (프로토타입에 CORS 미들웨어 포함) |
 | HTTPS | Pages 는 HTTPS 강제. 백엔드는 HTTPS 권장 (mixed content 차단) |
 | 비용 | Cloudflare 는 정적 호스팅만 담당 → API 비용은 백엔드 호스팅에서 발생 |
 | Pages 한계 | 정적 파일만 제공. `/api/*` 를 Pages 에 물리면 404 → 반드시 `apiBase` 로 백엔드를 가리켜야 합니다. |
+| 백엔드 최소 사양 | 1 vCPU / 1GB 도 충분 (CPU 2.9ms/태스크, RSS 56MB). 동시 태스크는 업스트림 쿼터가 결정 |
