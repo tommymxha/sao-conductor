@@ -1,0 +1,16 @@
+services:
+  sao:
+    build: .
+    container_name: sao-conductor
+    ports:
+      - "8848:8848"
+    volumes:
+      - ./data:/data          # SQLite(WAL) 영속화
+    environment:
+      # LLM 플래너를 쓰려면 아래 3개를 .env 로 채워 넣으세요 (미설정 시 규칙 플래너 사용)
+      SAO_LLM_BASE_URL: ${SAO_LLM_BASE_URL:-}
+      SAO_LLM_MODEL: ${SAO_LLM_MODEL:-gpt-4o-mini}
+      SAO_LLM_API_KEY: ${SAO_LLM_API_KEY:-}
+      SAO_TICK: "2"
+      SAO_MAX_CONCURRENCY: "8"
+    restart: unless-stopped
