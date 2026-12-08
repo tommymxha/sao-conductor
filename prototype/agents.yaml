@@ -1,0 +1,61 @@
+# 실제 구동에 사용하는 매니페스트.
+# 오프라인 데모(mock) + 실서비스 연결 예시를 함께 둡니다.
+agents:
+  - id: mock-researcher
+    kind: mock
+    display: Mock Researcher
+    capabilities: [chat, research]
+    rpm: 600
+    policy: [rephrase, decompose, fallback, escalate]
+
+  - id: mock-analyst
+    kind: mock
+    display: Mock Analyst
+    capabilities: [chat, reasoning]
+    rpm: 600
+    policy: [rephrase, decompose, fallback, escalate]
+
+  - id: mock-writer
+    kind: mock
+    display: Mock Writer
+    capabilities: [chat, writing]
+    rpm: 600
+    policy: [rephrase, decompose, fallback, escalate]
+
+  - id: mock-refuser
+    kind: mock
+    display: Mock Refuser (거부 데모)
+    enabled: false
+    capabilities: [chat]
+    rpm: 60
+    policy: [rephrase, decompose, fallback, escalate]
+
+  # 실서비스 연결 예시 (키/명령어가 있으면 바로 동작)
+  # - id: gpt-mini
+  #   kind: openai_api
+  #   display: GPT-4o mini
+  #   base_url: https://api.openai.com/v1
+  #   model: gpt-4o-mini
+  #   api_key_env: OPENAI_API_KEY
+  #   capabilities: [chat, reasoning, tools, writing]
+  #   rpm: 500
+  #   policy: [rephrase, decompose, fallback, escalate]
+  #
+  # - id: claude-cli
+  #   kind: cli
+  #   display: Claude Code (CLI)
+  #   command: claude
+  #   args: ["-p"]
+  #   capabilities: [chat, code, tools]
+  #   rpm: 30
+  #   policy: [rephrase, fallback, escalate]
+  #
+  # - id: local-llama
+  #   kind: openai_api
+  #   display: Llama 3.1 (로컬)
+  #   base_url: http://localhost:11434/v1
+  #   model: llama3.1
+  #   api_key: ollama
+  #   self_hosted: true
+  #   capabilities: [chat, code, writing]
+  #   policy: [permissive, rephrase, decompose, fallback, escalate]
